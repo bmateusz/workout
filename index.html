@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>45/15 interval timer</title>
+<title>Workout 45/15 interval timer</title>
 <meta name="description" content="A HIIT interval timer for work and rest rounds with huge numerals, colour cues and sounds.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e8401c'/%3E%3Cg fill='%23190c07'%3E%3Crect x='4' y='11' width='4' height='10' rx='1.5'/%3E%3Crect x='8' y='7' width='6' height='18' rx='2'/%3E%3Crect x='13' y='14' width='6' height='4'/%3E%3Crect x='18' y='7' width='6' height='18' rx='2'/%3E%3Crect x='24' y='11' width='4' height='10' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
@@ -74,6 +74,7 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;
 .setting .unit{font-size:.9rem;opacity:.7}
 .setting input{width:6.5em;padding:8px 10px;border:2px solid rgba(237,234,228,.32);border-radius:6px;
   background:#101214;color:var(--idle-fg);font:600 1.15rem/1 var(--body);font-variant-numeric:tabular-nums;text-align:right}
+.setting input[type="checkbox"]{width:1.7rem;height:1.7rem;padding:0;margin:6px 0;accent-color:var(--idle-fg);cursor:pointer}
 .setting input:focus-visible{outline:3px solid var(--idle-fg);outline-offset:2px;border-color:transparent}
 .setting input[aria-invalid="true"]{border-color:#ff8a6b}
 #settings .hint{margin:12px 0 0;font-size:.82rem;line-height:1.4;opacity:.65}
@@ -89,7 +90,6 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;
   <span id="round">Round 1</span>
   <div id="controls">
     <button id="settings-btn" type="button" aria-expanded="false" aria-controls="settings" aria-haspopup="dialog">Settings</button>
-    <button id="sound" type="button" aria-pressed="true">Sound on</button>
   </div>
   <div id="settings" role="dialog" aria-labelledby="settings-title" hidden>
     <h2 id="settings-title">Settings</h2>
@@ -101,7 +101,11 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;
       <label for="set-rest">Rest time</label>
       <span class="field"><input id="set-rest" name="rest" type="number" min="1" max="99999" step="1" inputmode="numeric" autocomplete="off" value="15"><span class="unit">sec</span></span>
     </div>
-    <p class="hint">Times are saved in the address bar, so bookmarked pages keep your setup.</p>
+    <div class="setting">
+      <label for="set-sound">Sound</label>
+      <span class="field"><input id="set-sound" name="sound" type="checkbox" checked></span>
+    </div>
+    <p class="hint">Settings are saved on this device and in the address bar, so bookmarked pages keep your setup.</p>
     <div id="settings-actions">
       <button id="set-defaults" type="button">Restore defaults</button>
       <button id="set-done" type="button">Done</button>
@@ -173,6 +177,7 @@ footer button:active{transform:translateY(2px)}
 const DEFAULT_S = { work: 45, rest: 15 };
 const MIN_S = 1, MAX_S = 99999;
 const STORAGE_KEY = 'timer-durations';
+const SOUND_KEY = 'timer-sound';
 const $ = id => document.getElementById(id);
 
 function parseSeconds(raw) {
@@ -209,10 +214,21 @@ function readDurations() {
   if (work !== null || rest !== null) saveDurations(durations);
   return durations;
 }
+// Sound follows the same rule: ?sound=off or ?sound=on in the address wins, then the saved choice, then on.
+function readSound() {
+  const raw = new URLSearchParams(location.search).get('sound');
+  let stored = null;
+  try { stored = localStorage.getItem(SOUND_KEY); } catch (e) {}
+  if (raw === 'on' || raw === 'off') { saveSound(raw === 'on'); return raw === 'on'; }
+  return stored !== 'off';
+}
+function saveSound(on) {
+  try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch (e) {}
+}
 const cfg = readDurations();
 const dur = p => cfg[p] * 1000;
 // s.total is the length of the phase in progress, so changing durations mid-phase never skews its tide or cues.
-const s = { phase: 'work', left: dur('work'), total: dur('work'), round: 1, running: false, started: false, sound: true };
+const s = { phase: 'work', left: dur('work'), total: dur('work'), round: 1, running: false, started: false, sound: readSound() };
 let endAt = 0, timer = null, lastSec = null, ctx = null, lock = null;
 
 function beep(freq, ms, delay = 0) {
@@ -268,9 +284,7 @@ function render() {
   $('toggle').textContent = s.running ? 'Pause' : s.started ? 'Resume' : 'Start';
   $('next').textContent = !s.started ? cfg.work + ' s work, then ' + cfg.rest + ' s rest. Repeats until you stop.'
     : s.phase === 'work' ? 'Next: ' + cfg.rest + ' s rest' : 'Next: round ' + (s.round + 1) + ', ' + cfg.work + ' s work';
-  $('sound').textContent = s.sound ? 'Sound on' : 'Sound off';
-  $('sound').setAttribute('aria-pressed', s.sound);
-  const label = cfg.work + '/' + cfg.rest + ' interval timer';
+  const label = 'Workout ' + cfg.work + '/' + cfg.rest + ' interval timer';
   document.title = s.running ? sec + ' ' + s.phase + ' · ' + label : label;
 }
 
@@ -325,6 +339,7 @@ function skip() {
 // back button is untouched) and, if a phase is already under way, takes effect from the next one.
 const settingsEl = $('settings'), settingsBtn = $('settings-btn');
 const inputs = { work: $('set-work'), rest: $('set-rest') };
+const soundInput = $('set-sound');
 
 function syncUrl() {
   const url = new URL(location.href);
@@ -345,6 +360,15 @@ function setDurations(changes) {
   if (!s.started) s.total = s.left = dur('work');
   render();
 }
+// The address only carries the sound setting when it is off, to keep the default address clean.
+function setSound(on) {
+  s.sound = on;
+  soundInput.checked = on;
+  saveSound(on);
+  const url = new URL(location.href);
+  if (on) url.searchParams.delete('sound'); else url.searchParams.set('sound', 'off');
+  try { history.replaceState(null, '', url); } catch (e) {}
+}
 function clearInvalid() {
   for (const el of Object.values(inputs)) el.removeAttribute('aria-invalid');
 }
@@ -352,6 +376,7 @@ function openSettings() {
   settingsEl.hidden = false;
   settingsBtn.setAttribute('aria-expanded', 'true');
   inputs.work.value = cfg.work; inputs.rest.value = cfg.rest; clearInvalid();
+  soundInput.checked = s.sound;
   inputs.work.focus(); inputs.work.select();
 }
 function closeSettings(refocus) {
@@ -392,6 +417,8 @@ $('set-defaults').addEventListener('click', () => {
   setDurations({ ...DEFAULT_S });
   clearUrlDurations();
   clearStoredDurations();
+  setSound(true);
+  try { localStorage.removeItem(SOUND_KEY); } catch (e) {}
 });
 document.addEventListener('pointerdown', e => {
   if (settingsEl.hidden || settingsBtn.contains(e.target) || settingsEl.contains(e.target)) return;
@@ -401,7 +428,8 @@ document.addEventListener('pointerdown', e => {
 $('toggle').addEventListener('click', () => s.running ? pause() : start());
 $('reset').addEventListener('click', reset);
 $('skip').addEventListener('click', skip);
-$('sound').addEventListener('click', () => { s.sound = !s.sound; render(); });
+// A short beep confirms sound was switched on (once the timer has been started at least once).
+soundInput.addEventListener('change', () => { setSound(soundInput.checked); if (s.sound) beep(880, 90); });
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && !settingsEl.hidden) { closeSettings(true); return; }
   // Don't hijack Space while typing in the settings fields.

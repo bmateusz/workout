@@ -8,7 +8,7 @@ Open `index.html` in a browser. No build step or server is needed.
 
 Use `Space` to start or pause. The durations default to 45 seconds of work and 15 seconds of rest.
 
-Pick **Settings** in the top corner (next to the sound toggle) to change the work and rest times, in whole seconds from 1 to 99999. Changes apply right away, are saved in local storage, and update the address bar to match:
+Pick **Settings** in the top corner to switch sound on or off and to change the work and rest times, in whole seconds from 1 to 99999. Changes apply right away, are saved in local storage, and update the address bar to match:
 
 ```text
 index.html?work=40&rest=20
