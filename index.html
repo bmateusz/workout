@@ -145,12 +145,12 @@ function secondCue(sec) {
   }
 }
 
-function nextPhase() {
+function nextPhase(cue = true) {
   if (s.phase === 'work') s.phase = 'rest';
   else { s.phase = 'work'; s.round++; }
   s.left = dur(s.phase);
   lastSec = null;
-  phaseCue();
+  if (cue) phaseCue();
 }
 
 function render() {
@@ -170,7 +170,9 @@ function render() {
 
 function tick() {
   let left = endAt - performance.now();
-  while (left <= 0) { nextPhase(); left += s.left; endAt = performance.now() + left; }
+  let caughtUp = false;
+  while (left <= 0) { nextPhase(false); caughtUp = true; left += s.left; endAt = performance.now() + left; }
+  if (caughtUp) phaseCue();
   // Halfway through work, at exactly 22.5 s left: double tick.
   if (s.phase === 'work' && s.left > WORK / 2 && left <= WORK / 2) { beep(880, 90); beep(880, 90, 0.16); }
   s.left = left;
@@ -219,7 +221,11 @@ $('sound').addEventListener('click', () => { s.sound = !s.sound; render(); });
 addEventListener('keydown', e => {
   if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); s.running ? pause() : start(); }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && s.running) keepAwake(true); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (ctx) ctx.resume().catch(() => {});
+  if (s.running) keepAwake(true);
+});
 </script>
 </body>
 </html>
