@@ -306,6 +306,12 @@ function syncUrl() {
   url.searchParams.set('rest', cfg.rest);
   try { history.replaceState(null, '', url); } catch (e) {}
 }
+function clearUrlDurations() {
+  const url = new URL(location.href);
+  url.searchParams.delete('work');
+  url.searchParams.delete('rest');
+  try { history.replaceState(null, '', url); } catch (e) {}
+}
 function setDurations(changes) {
   Object.assign(cfg, changes);
   syncUrl();
@@ -329,18 +335,26 @@ function closeSettings(refocus) {
 }
 
 for (const [name, el] of Object.entries(inputs)) {
-  el.addEventListener('input', () => {
-    const n = parseSeconds(el.value);
-    el.setAttribute('aria-invalid', String(n === null));
-    if (n !== null && n !== cfg[name]) setDurations({ [name]: n });
-  });
   // Leaving the field (or pressing Enter) commits the nearest valid value, or restores the old one.
-  el.addEventListener('change', () => {
+  const commit = () => {
     const raw = el.value.trim(), num = Number(raw);
     const n = raw !== '' && Number.isFinite(num) ? Math.min(MAX_S, Math.max(MIN_S, Math.round(num))) : cfg[name];
     el.removeAttribute('aria-invalid');
     el.value = n;
     if (n !== cfg[name]) setDurations({ [name]: n });
+  };
+  el.addEventListener('input', () => {
+    const n = parseSeconds(el.value);
+    el.setAttribute('aria-invalid', String(n === null));
+    if (n !== null && n !== cfg[name]) setDurations({ [name]: n });
+  });
+  el.addEventListener('change', commit);
+  // Pressing Enter in a time field acts like Done.
+  el.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    commit();
+    closeSettings(true);
   });
 }
 
@@ -349,6 +363,7 @@ $('set-done').addEventListener('click', () => closeSettings(true));
 $('set-defaults').addEventListener('click', () => {
   inputs.work.value = DEFAULT_S.work; inputs.rest.value = DEFAULT_S.rest; clearInvalid();
   setDurations({ ...DEFAULT_S });
+  clearUrlDurations();
 });
 document.addEventListener('pointerdown', e => {
   if (settingsEl.hidden || settingsBtn.contains(e.target) || settingsEl.contains(e.target)) return;
