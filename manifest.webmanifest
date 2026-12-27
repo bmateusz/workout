@@ -1,6 +1,6 @@
 {
-  "name": "45/15 interval timer",
-  "short_name": "Timer",
+  "name": "Workout 45/15 interval timer",
+  "short_name": "Workout 45/15",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
