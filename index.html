@@ -6,6 +6,9 @@
 <title>45/15 interval timer</title>
 <meta name="description" content="A HIIT interval timer for work and rest rounds with huge numerals, colour cues and sounds.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e8401c'/%3E%3Cg fill='%23190c07'%3E%3Crect x='4' y='11' width='4' height='10' rx='1.5'/%3E%3Crect x='8' y='7' width='6' height='18' rx='2'/%3E%3Crect x='13' y='14' width='6' height='4'/%3E%3Crect x='18' y='7' width='6' height='18' rx='2'/%3E%3Crect x='24' y='11' width='4' height='10' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#17191c">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 /* Embedded fonts: SIL Open Font License 1.1. See fonts/ for license texts. */
 @font-face{
@@ -165,10 +168,11 @@ footer button:active{transform:translateY(2px)}
 </style>
 
 <script>
-// Durations live in the address as ?work=40&rest=20 (whole seconds, 1–99999). The Settings
-// menu edits the same values and keeps the address in sync, so bookmarks remember them.
+// Durations live in the address as ?work=40&rest=20 (whole seconds, 1–99999) and are also
+// saved in localStorage so installed apps opening at the plain address keep them.
 const DEFAULT_S = { work: 45, rest: 15 };
 const MIN_S = 1, MAX_S = 99999;
+const STORAGE_KEY = 'timer-durations';
 const $ = id => document.getElementById(id);
 
 function parseSeconds(raw) {
@@ -176,14 +180,34 @@ function parseSeconds(raw) {
   const n = Number(raw);
   return n >= MIN_S && n <= MAX_S ? n : null;
 }
+function readStoredDurations() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (!saved) return null;
+    const work = parseSeconds(String(saved.work));
+    const rest = parseSeconds(String(saved.rest));
+    return work !== null && rest !== null ? { work: work, rest: rest } : null;
+  } catch (e) {
+    return null;
+  }
+}
+function saveDurations(durations) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(durations)); } catch (e) {}
+}
+function clearStoredDurations() {
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+}
 function readDurations() {
   const q = new URLSearchParams(location.search);
   const work = parseSeconds(q.get('work'));
   const rest = parseSeconds(q.get('rest'));
-  return {
-    work: work === null ? DEFAULT_S.work : work,
-    rest: rest === null ? DEFAULT_S.rest : rest,
+  const stored = readStoredDurations();
+  const durations = {
+    work: work === null ? (stored ? stored.work : DEFAULT_S.work) : work,
+    rest: rest === null ? (stored ? stored.rest : DEFAULT_S.rest) : rest,
   };
+  if (work !== null || rest !== null) saveDurations(durations);
+  return durations;
 }
 const cfg = readDurations();
 const dur = p => cfg[p] * 1000;
@@ -317,6 +341,7 @@ function clearUrlDurations() {
 function setDurations(changes) {
   Object.assign(cfg, changes);
   syncUrl();
+  saveDurations(cfg);
   if (!s.started) s.total = s.left = dur('work');
   render();
 }
@@ -366,6 +391,7 @@ $('set-defaults').addEventListener('click', () => {
   inputs.work.value = DEFAULT_S.work; inputs.rest.value = DEFAULT_S.rest; clearInvalid();
   setDurations({ ...DEFAULT_S });
   clearUrlDurations();
+  clearStoredDurations();
 });
 document.addEventListener('pointerdown', e => {
   if (settingsEl.hidden || settingsBtn.contains(e.target) || settingsEl.contains(e.target)) return;
@@ -387,6 +413,7 @@ document.addEventListener('visibilitychange', () => {
   if (s.running) keepAwake(true);
 });
 render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 </body>
 </html>
