@@ -51,15 +51,59 @@ button:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
 <style>
 #tide{position:absolute;inset:0;background:#000;opacity:.2;transform-origin:bottom;transform:scaleY(0);pointer-events:none}
 header,main,footer{position:relative}
-header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:18px 20px 0;
+header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:18px 20px 0;z-index:2;
   font-family:var(--display);font-weight:600;font-size:1.35rem;letter-spacing:.06em;text-transform:uppercase}
-#sound{background:none;border:0;padding:6px 0;font-family:var(--body);font-size:.95rem;font-weight:600;
+#controls{display:flex;align-items:baseline;gap:18px}
+#controls button{background:none;border:0;padding:6px 0;font-family:var(--body);font-size:.95rem;font-weight:600;
   letter-spacing:0;text-transform:none;text-decoration:underline;text-underline-offset:4px}
+#settings{position:absolute;top:calc(100% + 10px);right:0;z-index:10;width:min(21rem,calc(100vw - 40px));
+  max-height:calc(100vh - 5rem);overflow-y:auto;padding:18px 20px 16px;
+  background:var(--idle-bg);color:var(--idle-fg);border:1px solid rgba(237,234,228,.22);border-radius:10px;
+  box-shadow:0 18px 44px rgba(0,0,0,.5);font-family:var(--body);font-weight:500;font-size:1rem;
+  letter-spacing:0;text-transform:none;text-align:left}
+#settings[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){#settings:not([hidden]){animation:settings-in .14s ease-out}}
+@keyframes settings-in{from{opacity:0;transform:translateY(-6px)}}
+#settings h2{margin:0 0 14px;font-family:var(--display);font-weight:900;font-size:1.3rem;letter-spacing:.06em;text-transform:uppercase}
+.setting{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+.setting label{font-weight:600}
+.setting .field{display:flex;align-items:center;gap:8px}
+.setting .unit{font-size:.9rem;opacity:.7}
+.setting input{width:6.5em;padding:8px 10px;border:2px solid rgba(237,234,228,.32);border-radius:6px;
+  background:#101214;color:var(--idle-fg);font:600 1.15rem/1 var(--body);font-variant-numeric:tabular-nums;text-align:right}
+.setting input:focus-visible{outline:3px solid var(--idle-fg);outline-offset:2px;border-color:transparent}
+.setting input[aria-invalid="true"]{border-color:#ff8a6b}
+#settings .hint{margin:12px 0 0;font-size:.82rem;line-height:1.4;opacity:.65}
+#settings-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+#settings button:focus-visible{outline:3px solid var(--idle-fg);outline-offset:3px}
+#settings-actions button{border-radius:6px;font-weight:600;font-size:.95rem}
+#set-defaults{background:none;border:0;padding:10px 0;text-decoration:underline;text-underline-offset:4px}
+#set-done{min-width:5.5rem;padding:10px 18px;border:2px solid var(--idle-fg);background:var(--idle-fg);color:var(--idle-bg)}
+#set-done:active{transform:translateY(2px)}
 </style>
 <div id="tide"></div>
 <header>
   <span id="round">Round 1</span>
-  <button id="sound" type="button" aria-pressed="true">Sound on</button>
+  <div id="controls">
+    <button id="settings-btn" type="button" aria-expanded="false" aria-controls="settings" aria-haspopup="dialog">Settings</button>
+    <button id="sound" type="button" aria-pressed="true">Sound on</button>
+  </div>
+  <div id="settings" role="dialog" aria-labelledby="settings-title" hidden>
+    <h2 id="settings-title">Settings</h2>
+    <div class="setting">
+      <label for="set-work">Work time</label>
+      <span class="field"><input id="set-work" name="work" type="number" min="1" max="99999" step="1" inputmode="numeric" autocomplete="off" value="45"><span class="unit">sec</span></span>
+    </div>
+    <div class="setting">
+      <label for="set-rest">Rest time</label>
+      <span class="field"><input id="set-rest" name="rest" type="number" min="1" max="99999" step="1" inputmode="numeric" autocomplete="off" value="15"><span class="unit">sec</span></span>
+    </div>
+    <p class="hint">Times are saved in the address bar, so bookmarked pages keep your setup.</p>
+    <div id="settings-actions">
+      <button id="set-defaults" type="button">Restore defaults</button>
+      <button id="set-done" type="button">Done</button>
+    </div>
+  </div>
 </header>
 
 <style>
@@ -108,7 +152,8 @@ footer button:active{transform:translateY(2px)}
   #count[data-digits="4"]{font-size:calc(var(--count-size)*.56)}
   #count[data-digits="5"]{font-size:calc(var(--count-size)*.45)}
   header{grid-column:2;grid-row:1;padding:0;font-size:clamp(1.6rem,2.6vw,3.2rem)}
-  #sound{font-size:clamp(1rem,1.5vw,1.9rem)}
+  #controls{gap:clamp(16px,2vw,36px)}
+  #controls button{font-size:clamp(1rem,1.5vw,1.9rem)}
   #phase{grid-column:2;grid-row:3;position:relative;font-size:clamp(4rem,11vw,14rem);line-height:1}
   #next{grid-column:2;grid-row:4;position:relative;font-size:clamp(1.2rem,1.8vw,2.6rem);margin-top:2vh}
   footer{grid-column:2;grid-row:6;padding:0;gap:1vw}
@@ -118,20 +163,29 @@ footer button:active{transform:translateY(2px)}
 </style>
 
 <script>
-// Durations can be overridden from the address, e.g. ?work=40&rest=20 (whole seconds, 1–99999).
-function urlSeconds(name, fallback) {
-  const raw = new URLSearchParams(location.search).get(name);
-  if (raw === null || !/^\d+$/.test(raw.trim())) return fallback;
-  const n = Number(raw);
-  return n >= 1 && n <= 99999 ? n : fallback;
-}
-const WORK_S = urlSeconds('work', 45), REST_S = urlSeconds('rest', 15);
-const WORK = WORK_S * 1000, REST = REST_S * 1000;
+// Durations live in the address as ?work=40&rest=20 (whole seconds, 1–99999). The Settings
+// menu edits the same values and keeps the address in sync, so bookmarks remember them.
+const DEFAULT_S = { work: 45, rest: 15 };
+const MIN_S = 1, MAX_S = 99999;
 const $ = id => document.getElementById(id);
-const s = { phase: 'work', left: WORK, round: 1, running: false, started: false, sound: true };
-let endAt = 0, timer = null, lastSec = null, ctx = null, lock = null;
 
-const dur = p => p === 'work' ? WORK : REST;
+function parseSeconds(raw) {
+  if (raw === null || !/^\d+$/.test(raw.trim())) return null;
+  const n = Number(raw);
+  return n >= MIN_S && n <= MAX_S ? n : null;
+}
+function readDurations() {
+  const q = new URLSearchParams(location.search);
+  return {
+    work: parseSeconds(q.get('work')) ?? DEFAULT_S.work,
+    rest: parseSeconds(q.get('rest')) ?? DEFAULT_S.rest,
+  };
+}
+const cfg = readDurations();
+const dur = p => cfg[p] * 1000;
+// s.total is the length of the phase in progress, so changing durations mid-phase never skews its tide or cues.
+const s = { phase: 'work', left: dur('work'), total: dur('work'), round: 1, running: false, started: false, sound: true };
+let endAt = 0, timer = null, lastSec = null, ctx = null, lock = null;
 
 function beep(freq, ms, delay = 0) {
   if (!s.sound || !ctx) return;
@@ -166,13 +220,13 @@ function secondCue(sec) {
 function nextPhase(cue = true) {
   if (s.phase === 'work') s.phase = 'rest';
   else { s.phase = 'work'; s.round++; }
-  s.left = dur(s.phase);
+  s.total = s.left = dur(s.phase);
   lastSec = null;
   if (cue) phaseCue();
 }
 
 function renderTide() {
-  $('tide').style.transform = 'scaleY(' + (s.started ? 1 - s.left / dur(s.phase) : 0) + ')';
+  $('tide').style.transform = 'scaleY(' + (s.started ? 1 - s.left / s.total : 0) + ')';
 }
 
 function render() {
@@ -184,11 +238,11 @@ function render() {
   $('round').textContent = 'Round ' + s.round;
   renderTide();
   $('toggle').textContent = s.running ? 'Pause' : s.started ? 'Resume' : 'Start';
-  $('next').textContent = !s.started ? WORK_S + ' s work, then ' + REST_S + ' s rest. Repeats until you stop.'
-    : s.phase === 'work' ? 'Next: ' + REST_S + ' s rest' : 'Next: round ' + (s.round + 1) + ', ' + WORK_S + ' s work';
+  $('next').textContent = !s.started ? cfg.work + ' s work, then ' + cfg.rest + ' s rest. Repeats until you stop.'
+    : s.phase === 'work' ? 'Next: ' + cfg.rest + ' s rest' : 'Next: round ' + (s.round + 1) + ', ' + cfg.work + ' s work';
   $('sound').textContent = s.sound ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed', s.sound);
-  const label = WORK_S + '/' + REST_S + ' interval timer';
+  const label = cfg.work + '/' + cfg.rest + ' interval timer';
   document.title = s.running ? sec + ' ' + s.phase + ' · ' + label : label;
 }
 
@@ -198,7 +252,7 @@ function tick() {
   while (left <= 0) { nextPhase(false); caughtUp = true; left += s.left; endAt = performance.now() + left; }
   if (caughtUp) phaseCue();
   // Halfway through work: double tick.
-  if (s.phase === 'work' && s.left > WORK / 2 && left <= WORK / 2) { beep(880, 90); beep(880, 90, 0.16); }
+  if (s.phase === 'work' && s.left > s.total / 2 && left <= s.total / 2) { beep(880, 90); beep(880, 90, 0.16); }
   s.left = left;
   const sec = Math.ceil(left / 1000);
   if (sec !== lastSec) { if (lastSec !== null) secondCue(sec); lastSec = sec; render(); }
@@ -228,7 +282,8 @@ function pause() {
 }
 function reset() {
   clearInterval(timer);
-  Object.assign(s, { phase: 'work', left: WORK, round: 1, running: false, started: false });
+  Object.assign(s, { phase: 'work', left: dur('work'), total: dur('work'), round: 1, running: false, started: false });
+  lastSec = null;
   keepAwake(false); render();
 }
 function skip() {
@@ -238,12 +293,74 @@ function skip() {
   render();
 }
 
+// Settings menu: an edit applies immediately, updates the address bar (replaceState, so the
+// back button is untouched) and, if a phase is already under way, takes effect from the next one.
+const settingsEl = $('settings'), settingsBtn = $('settings-btn');
+const inputs = { work: $('set-work'), rest: $('set-rest') };
+
+function syncUrl() {
+  const url = new URL(location.href);
+  url.searchParams.set('work', cfg.work);
+  url.searchParams.set('rest', cfg.rest);
+  try { history.replaceState(null, '', url); } catch (e) {}
+}
+function setDurations(changes) {
+  Object.assign(cfg, changes);
+  syncUrl();
+  if (!s.started) s.total = s.left = dur('work');
+  render();
+}
+function clearInvalid() {
+  for (const el of Object.values(inputs)) el.removeAttribute('aria-invalid');
+}
+function openSettings() {
+  settingsEl.hidden = false;
+  settingsBtn.setAttribute('aria-expanded', 'true');
+  inputs.work.value = cfg.work; inputs.rest.value = cfg.rest; clearInvalid();
+  inputs.work.focus(); inputs.work.select();
+}
+function closeSettings(refocus) {
+  if (settingsEl.hidden) return;
+  settingsEl.hidden = true;
+  settingsBtn.setAttribute('aria-expanded', 'false');
+  if (refocus) settingsBtn.focus();
+}
+
+for (const [name, el] of Object.entries(inputs)) {
+  el.addEventListener('input', () => {
+    const n = parseSeconds(el.value);
+    el.setAttribute('aria-invalid', String(n === null));
+    if (n !== null && n !== cfg[name]) setDurations({ [name]: n });
+  });
+  // Leaving the field (or pressing Enter) commits the nearest valid value, or restores the old one.
+  el.addEventListener('change', () => {
+    const raw = el.value.trim(), num = Number(raw);
+    const n = raw !== '' && Number.isFinite(num) ? Math.min(MAX_S, Math.max(MIN_S, Math.round(num))) : cfg[name];
+    el.removeAttribute('aria-invalid');
+    el.value = n;
+    if (n !== cfg[name]) setDurations({ [name]: n });
+  });
+}
+
+settingsBtn.addEventListener('click', () => settingsEl.hidden ? openSettings() : closeSettings(false));
+$('set-done').addEventListener('click', () => closeSettings(true));
+$('set-defaults').addEventListener('click', () => {
+  inputs.work.value = DEFAULT_S.work; inputs.rest.value = DEFAULT_S.rest; clearInvalid();
+  setDurations({ ...DEFAULT_S });
+});
+document.addEventListener('pointerdown', e => {
+  if (settingsEl.hidden || settingsBtn.contains(e.target) || settingsEl.contains(e.target)) return;
+  closeSettings(false);
+});
+
 $('toggle').addEventListener('click', () => s.running ? pause() : start());
 $('reset').addEventListener('click', reset);
 $('skip').addEventListener('click', skip);
 $('sound').addEventListener('click', () => { s.sound = !s.sound; render(); });
 addEventListener('keydown', e => {
-  if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); s.running ? pause() : start(); }
+  if (e.key === 'Escape' && !settingsEl.hidden) { closeSettings(true); return; }
+  // Don't hijack Space while typing in the settings fields.
+  if (e.code === 'Space' && !e.target.closest?.('button,input,select,textarea')) { e.preventDefault(); s.running ? pause() : start(); }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
