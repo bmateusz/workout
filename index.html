@@ -108,7 +108,15 @@ footer button:active{transform:translateY(2px)}
 </style>
 
 <script>
-const WORK = 45000, REST = 15000;
+// Durations can be overridden from the address, e.g. ?work=40&rest=20 (whole seconds, 1–3600).
+function urlSeconds(name, fallback) {
+  const raw = new URLSearchParams(location.search).get(name);
+  if (raw === null || !/^\d+$/.test(raw.trim())) return fallback;
+  const n = Number(raw);
+  return n >= 1 && n <= 3600 ? n : fallback;
+}
+const WORK_S = urlSeconds('work', 45), REST_S = urlSeconds('rest', 15);
+const WORK = WORK_S * 1000, REST = REST_S * 1000;
 const $ = id => document.getElementById(id);
 const s = { phase: 'work', left: WORK, round: 1, running: false, started: false, sound: true };
 let endAt = 0, timer = null, lastSec = null, ctx = null, lock = null;
@@ -161,11 +169,12 @@ function render() {
   $('round').textContent = 'Round ' + s.round;
   $('tide').style.transform = 'scaleY(' + (s.started ? 1 - s.left / dur(s.phase) : 0) + ')';
   $('toggle').textContent = s.running ? 'Pause' : s.started ? 'Resume' : 'Start';
-  $('next').textContent = !s.started ? '45 s work, then 15 s rest. Repeats until you stop.'
-    : s.phase === 'work' ? 'Next: 15 s rest' : 'Next: round ' + (s.round + 1) + ', 45 s work';
+  $('next').textContent = !s.started ? WORK_S + ' s work, then ' + REST_S + ' s rest. Repeats until you stop.'
+    : s.phase === 'work' ? 'Next: ' + REST_S + ' s rest' : 'Next: round ' + (s.round + 1) + ', ' + WORK_S + ' s work';
   $('sound').textContent = s.sound ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed', s.sound);
-  document.title = s.running ? sec + ' ' + s.phase + ' · 45/15 interval timer' : '45/15 interval timer';
+  const label = WORK_S + '/' + REST_S + ' interval timer';
+  document.title = s.running ? sec + ' ' + s.phase + ' · ' + label : label;
 }
 
 function tick() {
@@ -173,7 +182,7 @@ function tick() {
   let caughtUp = false;
   while (left <= 0) { nextPhase(false); caughtUp = true; left += s.left; endAt = performance.now() + left; }
   if (caughtUp) phaseCue();
-  // Halfway through work, at exactly 22.5 s left: double tick.
+  // Halfway through work: double tick.
   if (s.phase === 'work' && s.left > WORK / 2 && left <= WORK / 2) { beep(880, 90); beep(880, 90, 0.16); }
   s.left = left;
   const sec = Math.ceil(left / 1000);
@@ -226,6 +235,7 @@ document.addEventListener('visibilitychange', () => {
   if (ctx) ctx.resume().catch(() => {});
   if (s.running) keepAwake(true);
 });
+render();
 </script>
 </body>
 </html>
