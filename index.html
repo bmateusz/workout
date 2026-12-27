@@ -176,9 +176,11 @@ function parseSeconds(raw) {
 }
 function readDurations() {
   const q = new URLSearchParams(location.search);
+  const work = parseSeconds(q.get('work'));
+  const rest = parseSeconds(q.get('rest'));
   return {
-    work: parseSeconds(q.get('work')) ?? DEFAULT_S.work,
-    rest: parseSeconds(q.get('rest')) ?? DEFAULT_S.rest,
+    work: work === null ? DEFAULT_S.work : work,
+    rest: rest === null ? DEFAULT_S.rest : rest,
   };
 }
 const cfg = readDurations();
@@ -360,7 +362,7 @@ $('sound').addEventListener('click', () => { s.sound = !s.sound; render(); });
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && !settingsEl.hidden) { closeSettings(true); return; }
   // Don't hijack Space while typing in the settings fields.
-  if (e.code === 'Space' && !e.target.closest?.('button,input,select,textarea')) { e.preventDefault(); s.running ? pause() : start(); }
+  if (e.code === 'Space' && !(e.target && e.target.closest && e.target.closest('button,input,select,textarea'))) { e.preventDefault(); s.running ? pause() : start(); }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
