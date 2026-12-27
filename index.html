@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>45/15 interval timer</title>
-<meta name="description" content="A workout interval timer that counts down 45 seconds of work, then 15 seconds of rest, and repeats round after round. Start, pause, skip or reset it, and hear sound cues at the start of work and rest, halfway through work, at 10 seconds left and over the final seconds. The whole screen floods red for work and teal for rest with huge numerals, like a gym wall clock. Also known as a HIIT or Tabata-style timer.">
+<meta name="description" content="A HIIT interval timer for work and rest rounds with huge numerals, colour cues and sounds.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e8401c'/%3E%3Cg fill='%23190c07'%3E%3Crect x='4' y='11' width='4' height='10' rx='1.5'/%3E%3Crect x='8' y='7' width='6' height='18' rx='2'/%3E%3Crect x='13' y='14' width='6' height='4'/%3E%3Crect x='18' y='7' width='6' height='18' rx='2'/%3E%3Crect x='24' y='11' width='4' height='10' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 /* Embedded fonts: SIL Open Font License 1.1. See fonts/ for license texts. */
 @font-face{
@@ -89,8 +90,8 @@ footer button:active{transform:translateY(2px)}
 </footer>
 
 <style>
-/* Big landscape screens (TV, desktop): numeral fills the left, everything else stacks on the right.
-   5% margins keep content clear of TV overscan. Phone layout above is untouched. */
+/* Landscape layout: numeral fills the left, everything else stacks on the right.
+   5% margins keep content clear of TV overscan. */
 @media (orientation:landscape){
   body{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto auto 1fr auto;
     column-gap:5vw;padding:5vh 5vw}
@@ -161,13 +162,17 @@ function nextPhase(cue = true) {
   if (cue) phaseCue();
 }
 
+function renderTide() {
+  $('tide').style.transform = 'scaleY(' + (s.started ? 1 - s.left / dur(s.phase) : 0) + ')';
+}
+
 function render() {
   const sec = Math.ceil(s.left / 1000);
   document.body.dataset.phase = s.started ? s.phase : 'idle';
   $('phase').textContent = !s.started ? 'Ready' : s.phase === 'work' ? 'Work' : 'Rest';
   $('count').textContent = sec;
   $('round').textContent = 'Round ' + s.round;
-  $('tide').style.transform = 'scaleY(' + (s.started ? 1 - s.left / dur(s.phase) : 0) + ')';
+  renderTide();
   $('toggle').textContent = s.running ? 'Pause' : s.started ? 'Resume' : 'Start';
   $('next').textContent = !s.started ? WORK_S + ' s work, then ' + REST_S + ' s rest. Repeats until you stop.'
     : s.phase === 'work' ? 'Next: ' + REST_S + ' s rest' : 'Next: round ' + (s.round + 1) + ', ' + WORK_S + ' s work';
@@ -186,8 +191,8 @@ function tick() {
   if (s.phase === 'work' && s.left > WORK / 2 && left <= WORK / 2) { beep(880, 90); beep(880, 90, 0.16); }
   s.left = left;
   const sec = Math.ceil(left / 1000);
-  if (sec !== lastSec) { if (lastSec !== null) secondCue(sec); lastSec = sec; }
-  render();
+  if (sec !== lastSec) { if (lastSec !== null) secondCue(sec); lastSec = sec; render(); }
+  else renderTide();
 }
 
 async function keepAwake(on) {
