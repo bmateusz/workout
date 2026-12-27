@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>45/15 interval timer</title>
+<meta name="description" content="A workout interval timer that counts down 45 seconds of work, then 15 seconds of rest, and repeats round after round. Start, pause, skip or reset it, and hear sound cues at the start of work and rest, halfway through work, at 10 seconds left and over the final seconds. The whole screen floods red for work and teal for rest with huge numerals, like a gym wall clock. Also known as a HIIT or Tabata-style timer.">
+<link rel="stylesheet" href="https://fonts.bunny.net/css?family=big-shoulders-display:600,900|barlow:500,600&display=swap">
+<style>
+:root{
+  color-scheme:dark;
+  --idle-bg:#17191c; --idle-fg:#edeae4;
+  --work-bg:#e8401c; --work-fg:#190c07;
+  --rest-bg:#0e4f58; --rest-fg:#e6f4f1;
+  --bg:var(--idle-bg); --fg:var(--idle-fg);
+  --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;
+  --body:"Barlow","Helvetica Neue",Arial,sans-serif;
+}
+body[data-phase="work"]{--bg:var(--work-bg);--fg:var(--work-fg)}
+body[data-phase="rest"]{--bg:var(--rest-bg);--fg:var(--rest-fg)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-weight:500;
+  display:flex;flex-direction:column;overflow:hidden;position:relative}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-phase="idle">
+
+<style>
+#tide{position:absolute;inset:0;background:#000;opacity:.2;transform-origin:bottom;transform:scaleY(0);pointer-events:none}
+header,main,footer{position:relative}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:18px 20px 0;
+  font-family:var(--display);font-weight:600;font-size:1.35rem;letter-spacing:.06em;text-transform:uppercase}
+#sound{background:none;border:0;padding:6px 0;font-family:var(--body);font-size:.95rem;font-weight:600;
+  letter-spacing:0;text-transform:none;text-decoration:underline;text-underline-offset:4px}
+</style>
+<div id="tide"></div>
+<header>
+  <span id="round">Round 1</span>
+  <button id="sound" type="button" aria-pressed="true">Sound on</button>
+</header>
+
+<style>
+main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:0 20px}
+#phase{font-family:var(--display);font-weight:900;font-size:clamp(2rem,9vw,4rem);line-height:2;
+  letter-spacing:.04em;text-transform:uppercase;margin:0}
+#count{font-family:var(--display);font-weight:900;font-size:min(62vw,52vh);line-height:.82;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:0 0 0 -.04em}
+#next{font-size:1.05rem;font-weight:600;margin:14px 0 0;opacity:.85}
+</style>
+<main>
+  <p id="phase">Ready</p>
+  <p id="count" role="timer" aria-label="Seconds left">45</p>
+  <p id="next">45 s work, then 15 s rest. Repeats until you stop.</p>
+</main>
+
+<style>
+footer{display:grid;grid-template-columns:1fr 2fr 1fr;gap:10px;padding:0 20px 22px}
+footer button{min-height:64px;border-radius:6px;border:2px solid var(--fg);background:transparent;
+  font-family:var(--display);font-weight:900;font-size:1.5rem;letter-spacing:.06em;text-transform:uppercase}
+#toggle{background:var(--fg);color:var(--bg)}
+footer button:active{transform:translateY(2px)}
+</style>
+<footer>
+  <button id="reset" type="button">Reset</button>
+  <button id="toggle" type="button">Start</button>
+  <button id="skip" type="button">Skip</button>
+</footer>
+
+<style>
+/* Big landscape screens (TV, desktop): numeral fills the left, everything else stacks on the right.
+   5% margins keep content clear of TV overscan. Phone layout above is untouched. */
+@media (orientation:landscape){
+  body{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto auto 1fr auto;
+    column-gap:5vw;padding:5vh 5vw}
+  main{display:contents}
+  #count{grid-column:1;grid-row:1/-1;align-self:center;position:relative;
+    font-size:min(44vw,82vh);width:1.1em;white-space:nowrap;}
+  header{grid-column:2;grid-row:1;padding:0;font-size:clamp(1.6rem,2.6vw,3.2rem)}
+  #sound{font-size:clamp(1rem,1.5vw,1.9rem)}
+  #phase{grid-column:2;grid-row:3;position:relative;font-size:clamp(4rem,11vw,14rem);line-height:1}
+  #next{grid-column:2;grid-row:4;position:relative;font-size:clamp(1.2rem,1.8vw,2.6rem);margin-top:2vh}
+  footer{grid-column:2;grid-row:6;padding:0;gap:1vw}
+  footer button{min-height:clamp(64px,11vh,130px);font-size:clamp(1.5rem,2.4vw,3.2rem);border-width:3px}
+  button:focus-visible{outline-width:5px;outline-offset:5px}
+}
+</style>
+
+<script>
+const WORK = 45000, REST = 15000;
+const $ = id => document.getElementById(id);
+const s = { phase: 'work', left: WORK, round: 1, running: false, started: false, sound: true };
+let endAt = 0, timer = null, lastSec = null, ctx = null, lock = null;
+
+const dur = p => p === 'work' ? WORK : REST;
+
+function beep(freq, ms, delay = 0) {
+  if (!s.sound || !ctx) return;
+  try {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + delay;
+    o.type = 'square'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + ms / 1000 + 0.02);
+  } catch (e) {}
+}
+
+// Work starts with three rising notes, rest with two falling ones.
+function phaseCue() {
+  if (s.phase === 'work') { beep(659, 130); beep(784, 130, 0.15); beep(1047, 450, 0.3); }
+  else { beep(784, 200); beep(523, 500, 0.22); }
+}
+// Cues inside a phase, fired as each second is reached.
+function secondCue(sec) {
+  if (s.phase === 'work') {
+    if (sec === 10) beep(660, 280);                           // 10 s left: long note
+    else if (sec === 5 || sec === 4) beep(587, 90);                // 5, 4: soft ticks
+    else if (sec <= 3) beep(740, 160);                             // 3, 2, 1
+  } else {
+    if (sec === 5) { beep(523, 110); beep(523, 110, 0.18); }      // get ready: double low
+    else if (sec <= 3) beep([0, 740, 659, 587][sec], 160);         // 3, 2, 1 rising into work
+  }
+}
+
+function nextPhase() {
+  if (s.phase === 'work') s.phase = 'rest';
+  else { s.phase = 'work'; s.round++; }
+  s.left = dur(s.phase);
+  lastSec = null;
+  phaseCue();
+}
+
+function render() {
+  const sec = Math.ceil(s.left / 1000);
+  document.body.dataset.phase = s.started ? s.phase : 'idle';
+  $('phase').textContent = !s.started ? 'Ready' : s.phase === 'work' ? 'Work' : 'Rest';
+  $('count').textContent = sec;
+  $('round').textContent = 'Round ' + s.round;
+  $('tide').style.transform = 'scaleY(' + (s.started ? 1 - s.left / dur(s.phase) : 0) + ')';
+  $('toggle').textContent = s.running ? 'Pause' : s.started ? 'Resume' : 'Start';
+  $('next').textContent = !s.started ? '45 s work, then 15 s rest. Repeats until you stop.'
+    : s.phase === 'work' ? 'Next: 15 s rest' : 'Next: round ' + (s.round + 1) + ', 45 s work';
+  $('sound').textContent = s.sound ? 'Sound on' : 'Sound off';
+  $('sound').setAttribute('aria-pressed', s.sound);
+  document.title = s.running ? sec + ' ' + s.phase + ' · 45/15 interval timer' : '45/15 interval timer';
+}
+
+function tick() {
+  let left = endAt - performance.now();
+  while (left <= 0) { nextPhase(); left += s.left; endAt = performance.now() + left; }
+  // Halfway through work, at exactly 22.5 s left: double tick.
+  if (s.phase === 'work' && s.left > WORK / 2 && left <= WORK / 2) { beep(880, 90); beep(880, 90, 0.16); }
+  s.left = left;
+  const sec = Math.ceil(left / 1000);
+  if (sec !== lastSec) { if (lastSec !== null) secondCue(sec); lastSec = sec; }
+  render();
+}
+
+async function keepAwake(on) {
+  try {
+    if (on && navigator.wakeLock) lock = await navigator.wakeLock.request('screen');
+    else if (lock) { await lock.release(); lock = null; }
+  } catch (e) {}
+}
+
+function start() {
+  try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) {}
+  if (!s.started) { s.started = true; phaseCue(); }
+  s.running = true;
+  endAt = performance.now() + s.left;
+  lastSec = Math.ceil(s.left / 1000);
+  timer = setInterval(tick, 50);
+  keepAwake(true); render();
+}
+function pause() {
+  s.running = false; clearInterval(timer);
+  s.left = Math.max(0, endAt - performance.now());
+  keepAwake(false); render();
+}
+function reset() {
+  clearInterval(timer);
+  Object.assign(s, { phase: 'work', left: WORK, round: 1, running: false, started: false });
+  keepAwake(false); render();
+}
+function skip() {
+  if (!s.started) s.started = true;
+  nextPhase();
+  if (s.running) endAt = performance.now() + s.left;
+  render();
+}
+
+$('toggle').addEventListener('click', () => s.running ? pause() : start());
+$('reset').addEventListener('click', reset);
+$('skip').addEventListener('click', skip);
+$('sound').addEventListener('click', () => { s.sound = !s.sound; render(); });
+addEventListener('keydown', e => {
+  if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); s.running ? pause() : start(); }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && s.running) keepAwake(true); });
+</script>
+</body>
+</html>
