@@ -6,7 +6,7 @@ A single-file workout interval timer. The screen floods red for work and teal fo
 
 Open `index.html` in a browser. No build step or server is needed.
 
-Use `Space` to start or pause. The durations default to 45 seconds of work and 15 seconds of rest. Set your own with the URL, in whole seconds from 1 to 3600:
+Use `Space` to start or pause. The durations default to 45 seconds of work and 15 seconds of rest. Set your own with the URL, in whole seconds from 1 to 99999:
 
 ```text
 index.html?work=40&rest=20

@@ -66,8 +66,12 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;
 main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:0 20px}
 #phase{font-family:var(--display);font-weight:900;font-size:clamp(2rem,9vw,4rem);line-height:2;
   letter-spacing:.04em;text-transform:uppercase;margin:0}
-#count{font-family:var(--display);font-weight:900;font-size:min(62vw,52vh);line-height:.82;
-  font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:0 0 0 -.04em}
+#count{--count-size:min(62vw,52vh);font-family:var(--display);font-weight:900;font-size:var(--count-size);line-height:.82;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:0 0 0 calc(var(--count-size)*-.04)}
+/* Longer counts shrink just enough to fit the screen width. */
+#count[data-digits="3"]{font-size:min(var(--count-size),calc((100vw - 40px)/1.45))}
+#count[data-digits="4"]{font-size:min(var(--count-size),calc((100vw - 40px)/1.95))}
+#count[data-digits="5"]{font-size:min(var(--count-size),calc((100vw - 40px)/2.45))}
 #next{font-size:1.05rem;font-weight:600;margin:14px 0 0;opacity:.85}
 </style>
 <main>
@@ -96,8 +100,13 @@ footer button:active{transform:translateY(2px)}
   body{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto auto 1fr auto;
     column-gap:5vw;padding:5vh 5vw}
   main{display:contents}
-  #count{grid-column:1;grid-row:1/-1;align-self:center;position:relative;
-    font-size:min(44vw,82vh);width:1.1em;white-space:nowrap;}
+  #count{--count-size:min(44vw,82vh);grid-column:1;grid-row:1/-1;align-self:center;position:relative;
+    font-size:var(--count-size);width:calc(var(--count-size)*1.1);white-space:nowrap;
+    margin-left:calc(var(--count-size)*-.04)}
+  /* Longer counts keep the same column footprint so the right side never shifts. */
+  #count[data-digits="3"]{font-size:calc(var(--count-size)*.76)}
+  #count[data-digits="4"]{font-size:calc(var(--count-size)*.56)}
+  #count[data-digits="5"]{font-size:calc(var(--count-size)*.45)}
   header{grid-column:2;grid-row:1;padding:0;font-size:clamp(1.6rem,2.6vw,3.2rem)}
   #sound{font-size:clamp(1rem,1.5vw,1.9rem)}
   #phase{grid-column:2;grid-row:3;position:relative;font-size:clamp(4rem,11vw,14rem);line-height:1}
@@ -109,12 +118,12 @@ footer button:active{transform:translateY(2px)}
 </style>
 
 <script>
-// Durations can be overridden from the address, e.g. ?work=40&rest=20 (whole seconds, 1–3600).
+// Durations can be overridden from the address, e.g. ?work=40&rest=20 (whole seconds, 1–99999).
 function urlSeconds(name, fallback) {
   const raw = new URLSearchParams(location.search).get(name);
   if (raw === null || !/^\d+$/.test(raw.trim())) return fallback;
   const n = Number(raw);
-  return n >= 1 && n <= 3600 ? n : fallback;
+  return n >= 1 && n <= 99999 ? n : fallback;
 }
 const WORK_S = urlSeconds('work', 45), REST_S = urlSeconds('rest', 15);
 const WORK = WORK_S * 1000, REST = REST_S * 1000;
@@ -171,6 +180,7 @@ function render() {
   document.body.dataset.phase = s.started ? s.phase : 'idle';
   $('phase').textContent = !s.started ? 'Ready' : s.phase === 'work' ? 'Work' : 'Rest';
   $('count').textContent = sec;
+  $('count').dataset.digits = String(sec).length;
   $('round').textContent = 'Round ' + s.round;
   renderTide();
   $('toggle').textContent = s.running ? 'Pause' : s.started ? 'Resume' : 'Start';
