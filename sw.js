@@ -10,7 +10,10 @@ self.addEventListener('fetch', e => {
     fetch(e.request, controller ? { signal: controller.signal } : undefined)
       .then(r => {
         if (timer !== null) clearTimeout(timer);
-        if (r.ok) caches.open(CACHE).then(c => c.put('./', r.clone()));
+        if (r.ok) {
+          const copy = r.clone();
+          e.waitUntil(caches.open(CACHE).then(c => c.put('./', copy)));
+        }
         return r;
       })
       .catch(() => {
